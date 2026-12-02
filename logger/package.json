@@ -49,5 +49,5 @@
     "typescript": "5.4.5",
     "yargs": "17.7.2"
   },
-  "packageManager": "pnpm@9.0.6"
+  "packageManager": "pnpm@12.24.0"
 }

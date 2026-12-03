@@ -1,4 +1,3 @@
-import axios from 'axios'
 import { createHmac, randomUUID } from 'node:crypto'
 import { AccountConfig } from './configuration'
 import { GetDevicesResult, SwitchBotDevice } from './model/devices'
@@ -109,9 +108,8 @@ export function effectiveInterval(
 }
 
 async function get<T>(account: AccountConfig, path: string): Promise<T> {
-  const response = await axios.get<T>(BASE_URL + apiPrefix(account) + path, {
+  const response = await fetch(BASE_URL + apiPrefix(account) + path, {
     headers: buildHeaders(account),
-    validateStatus: () => true,
   })
   if (response.status === 429 || response.status === 401) {
     throw new RateLimitError(
@@ -123,7 +121,7 @@ async function get<T>(account: AccountConfig, path: string): Promise<T> {
       `SwitchBot API returned HTTP ${response.status} for ${path} (account: ${account.name})`
     )
   }
-  return response.data
+  return (await response.json()) as T
 }
 
 export async function fetchDevices(

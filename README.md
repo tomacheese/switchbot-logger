@@ -66,8 +66,39 @@ phpMyAdmin は提供していません。データベースの管理には `dock
 | `accounts[].excludeDevices` | いいえ | 自動検出の結果から除外する deviceId |
 | `legacyDeviceId` | いいえ | 複数デバイス対応前に蓄積された行 (`device_id` が空) に付与する deviceId |
 | `db` | はい | DB の接続設定 |
+| `discord` | いいえ | エラー通知の送信先。指定方法は「エラー通知 (Discord)」を参照 |
 
 `devices` を指定しない場合は、アカウントのデバイス一覧 (`GET /devices`) から、温湿度を持つタイプ (Meter、Meter Plus、Meter Pro、防水温湿度計、Hub 2 など) を自動で取得対象にします。deviceId は `docker compose exec logger pnpm start --get-devices` (`logger` の起動中に実行する) で確認できます。
+
+### エラー通知 (Discord)
+
+デバイスの取得失敗や API 制限などのエラーを Discord に通知できます。`config.json` の最上位に `discord` を追加し、次のどちらか一方の形式で指定してください。
+
+Webhook で送信する場合:
+
+```json
+{
+  "discord": {
+    "webhookUrl": "<Discord の Webhook URL>"
+  }
+}
+```
+
+Bot で送信する場合:
+
+```json
+{
+  "discord": {
+    "token": "<Bot の token>",
+    "channelId": "<送信先チャンネルの ID>"
+  }
+}
+```
+
+- `webhookUrl` と、`token` と `channelId` の組は同時に指定できません。`token` と `channelId` は両方が必要で、空文字も指定できません。不正な場合は `config.json` 全体が不正として扱われます。
+- `discord` を指定しない場合、エラー通知は送信されず、スキップしたことを示す警告がログに出力されます。取得処理は通常どおり続きます。
+- 送信に失敗した場合は、ログにエラーを出力するだけで再送しません。送信は 15 秒でタイムアウトします。
+- Webhook URL と Bot の token は秘密情報です。ログには出力されません。
 
 ### 従来の単一形式
 
@@ -94,7 +125,7 @@ phpMyAdmin は提供していません。データベースの管理には `dock
 
 `logger` は 10 秒ごとに `config.json` を読み直します。
 
-- `accounts` (追加・削除・各項目の変更) は、再起動なしで次の周期から反映されます。
+- `accounts` (追加・削除・各項目の変更) と `discord` は、再起動なしで次の周期から反映されます。
 - `db` と `legacyDeviceId` の変更は、`logger` の再起動 (`docker compose restart logger`) が必要です。`viewer` の `db` の変更も同様です。
 - 保存途中などで JSON が壊れていた場合は、直前の正しい設定で動作を続け、エラーをログに出力します。起動時に不正な場合は、エラーを出力して終了します。
 

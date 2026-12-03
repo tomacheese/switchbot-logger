@@ -81,3 +81,60 @@ test('validation errors never contain the token value', () => {
     )
   }
 })
+
+const accounts = [{ name: 'a', token: 'T' }]
+
+test('discord is undefined when not configured', () => {
+  assert.equal(normalizeConfig({ accounts, db: database }).discord, undefined)
+})
+
+test('discord accepts a webhook or a bot configuration', () => {
+  assert.deepEqual(
+    normalizeConfig({
+      accounts,
+      db: database,
+      discord: { webhookUrl: 'https://example.invalid/hook' },
+    }).discord,
+    { webhookUrl: 'https://example.invalid/hook' }
+  )
+  assert.deepEqual(
+    normalizeConfig({
+      accounts,
+      db: database,
+      discord: { token: 'BOT_TOKEN', channelId: '123' },
+    }).discord,
+    { token: 'BOT_TOKEN', channelId: '123' }
+  )
+})
+
+test('invalid discord sections are rejected without leaking credentials', () => {
+  const secret = 'SECRET_DISCORD_VALUE'
+  const notObject = 'config.discord must be an object'
+  const neither =
+    'config.discord must specify webhookUrl, or token and channelId'
+  const both =
+    'config.discord must specify either webhookUrl or token and channelId, not both'
+  const webhook = 'config.discord.webhookUrl must be a non-empty string'
+  const bot =
+    'config.discord.token and config.discord.channelId must both be non-empty strings'
+  const cases: [unknown, string][] = [
+    [null, notObject],
+    [[], notObject],
+    ['x', notObject],
+    [{}, neither],
+    [{ webhookUrl: '' }, webhook],
+    [{ webhookUrl: 1 }, webhook],
+    [{ token: secret }, bot],
+    [{ channelId: secret }, bot],
+    [{ token: secret, channelId: '' }, bot],
+    [{ token: '', channelId: secret }, bot],
+    [{ token: secret, channelId: 1 }, bot],
+    [{ webhookUrl: secret, token: secret, channelId: secret }, both],
+    [{ webhookUrl: secret, token: secret }, both],
+  ]
+  for (const [discord, message] of cases) {
+    assert.throws(() => normalizeConfig({ accounts, db: database, discord }), {
+      message,
+    })
+  }
+})

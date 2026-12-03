@@ -1,11 +1,16 @@
-import axios from 'axios'
 import yargs from 'yargs'
 import { backfillLegacyDeviceId } from './backfill'
-import { AccountConfig, getConfig, NormalizedConfig } from './configuration'
+import {
+  AccountConfig,
+  DiscordConfig,
+  getConfig,
+  NormalizedConfig,
+} from './configuration'
 import { DBHumidity } from './entities/humidity.entity'
 import { DBTemperature } from './entities/temperature.entity'
 import { SwitchBotDevice } from './model/devices'
 import { AppDataSource } from './mysql'
+import { sendErrorNotification } from './notify'
 import {
   AccountState,
   dueAccounts,
@@ -39,16 +44,12 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-async function notifyError(account: AccountConfig, error: unknown) {
-  await axios
-    .post('http://discord-deliver', {
-      embed: {
-        title: `Error (${account.name})`,
-        description: messageOf(error),
-        color: 0xff_00_00,
-      },
-    })
-    .catch(() => null)
+async function notifyError(
+  discord: DiscordConfig | undefined,
+  account: AccountConfig,
+  error: unknown
+) {
+  await sendErrorNotification(discord, account.name, messageOf(error))
 }
 
 async function refreshDeviceList(account: AccountConfig, now: number) {
@@ -100,7 +101,11 @@ async function saveReading(
   })
 }
 
-async function pollAccount(account: AccountConfig, now: number) {
+async function pollAccount(
+  account: AccountConfig,
+  now: number,
+  discord: DiscordConfig | undefined
+) {
   await refreshDeviceList(account, now)
   const devices = selectDevices(
     deviceLists.get(account.name)?.list ?? null,
@@ -137,6 +142,7 @@ async function pollAccount(account: AccountConfig, now: number) {
   }
   if (errors.length > 0) {
     await notifyError(
+      discord,
       account,
       `${errors.length} device(s) failed. first: ${messageOf(errors[0])}`
     )
@@ -163,10 +169,10 @@ async function tick(current: NormalizedConfig): Promise<NormalizedConfig> {
       deviceCount: previous?.deviceCount ?? 0,
     })
     try {
-      await pollAccount(account, now)
+      await pollAccount(account, now, config.discord)
     } catch (error) {
       console.error(`[${account.name}] ${messageOf(error)}`)
-      await notifyError(account, error)
+      await notifyError(config.discord, account, error)
     }
   }
   return config

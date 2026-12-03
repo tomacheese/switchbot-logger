@@ -19,8 +19,14 @@ export interface AccountConfig {
   excludeDevices: string[]
 }
 
+export type DiscordConfig =
+  | { webhookUrl: string }
+  | { token: string; channelId: string }
+
 export interface NormalizedConfig {
   accounts: AccountConfig[]
+  /** When omitted, error notifications are skipped. */
+  discord?: DiscordConfig
   /** device_id が NULL の既存行に付与する deviceId */
   legacyDeviceId?: string
   db: DatabaseConfig
@@ -83,6 +89,39 @@ function normalizeAccount(raw: unknown, index: number): AccountConfig {
   }
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value !== ''
+}
+
+function normalizeDiscord(raw: unknown): DiscordConfig | undefined {
+  if (raw === undefined) return undefined
+  if (!isRecord(raw)) throw new Error('config.discord must be an object')
+  const hasWebhook = raw.webhookUrl !== undefined
+  const hasBot = raw.token !== undefined || raw.channelId !== undefined
+  if (hasWebhook && hasBot) {
+    throw new Error(
+      'config.discord must specify either webhookUrl or token and channelId, not both'
+    )
+  }
+  if (hasWebhook) {
+    if (!isNonEmptyString(raw.webhookUrl)) {
+      throw new Error('config.discord.webhookUrl must be a non-empty string')
+    }
+    return { webhookUrl: raw.webhookUrl }
+  }
+  if (hasBot) {
+    if (!isNonEmptyString(raw.token) || !isNonEmptyString(raw.channelId)) {
+      throw new Error(
+        'config.discord.token and config.discord.channelId must both be non-empty strings'
+      )
+    }
+    return { token: raw.token, channelId: raw.channelId }
+  }
+  throw new Error(
+    'config.discord must specify webhookUrl, or token and channelId'
+  )
+}
+
 /**
  * config.json の中身を正規化する。従来形式 { token, deviceId, db } も受け付ける。
  * エラーメッセージには token / secret の値を含めない。
@@ -134,7 +173,13 @@ export function normalizeConfig(raw: unknown): NormalizedConfig {
     names.add(account.name)
   }
 
-  return { accounts, legacyDeviceId, db: database, warnings }
+  return {
+    accounts,
+    legacyDeviceId,
+    db: database,
+    discord: normalizeDiscord(raw.discord),
+    warnings,
+  }
 }
 
 export function getConfig(): NormalizedConfig {

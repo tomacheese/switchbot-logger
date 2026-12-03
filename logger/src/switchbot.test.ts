@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { afterEach, mock, test } from 'node:test'
 import { AccountConfig } from './configuration'
 import {
   apiPrefix,
@@ -7,6 +7,9 @@ import {
   createSignHeaders,
   effectiveInterval,
   extractReading,
+  fetchDevices,
+  fetchStatus,
+  RateLimitError,
   selectDevices,
 } from './switchbot'
 
@@ -97,4 +100,82 @@ test('effectiveInterval keeps one account under the daily limit', () => {
   assert.equal(effectiveInterval(60, 7), 68)
   assert.equal(effectiveInterval(1, 7), 68)
   assert.equal(effectiveInterval(60, 0), 60)
+})
+
+const originalFetch = globalThis.fetch
+
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
+
+function respondWith(status: number, body: unknown = {}) {
+  const fetchMock = mock.fn(() =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }))
+  )
+  globalThis.fetch = fetchMock as unknown as typeof fetch
+  return fetchMock
+}
+
+test('fetchDevices returns the device list from a 200 response', async () => {
+  const deviceList = [{ deviceId: 'M1', deviceName: 'meter' }]
+  const fetchMock = respondWith(200, { body: { deviceList } })
+
+  assert.deepEqual(await fetchDevices(account()), deviceList)
+
+  assert.equal(fetchMock.mock.callCount(), 1)
+  const [url, init] = fetchMock.mock.calls[0].arguments as unknown as [
+    string,
+    { headers: Record<string, string> },
+  ]
+  assert.equal(url, 'https://api.switch-bot.com/v1.0/devices')
+  assert.deepEqual(init.headers, { Authorization: 'DUMMY_TOKEN' })
+})
+
+test('fetchStatus encodes the device id and signs the request when a secret is set', async () => {
+  const status = { temperature: 21.5, humidity: 40 }
+  const fetchMock = respondWith(200, { body: status })
+
+  assert.deepEqual(
+    await fetchStatus(account({ secret: 'DUMMY_SECRET' }), 'A/B'),
+    status
+  )
+
+  const [url, init] = fetchMock.mock.calls[0].arguments as unknown as [
+    string,
+    { headers: Record<string, string> },
+  ]
+  assert.equal(url, 'https://api.switch-bot.com/v1.1/devices/A%2FB/status')
+  assert.deepEqual(Object.keys(init.headers).sort(), [
+    'Authorization',
+    'nonce',
+    'sign',
+    't',
+  ])
+})
+
+test('HTTP 401 and 429 raise RateLimitError without leaking the token', async () => {
+  for (const status of [401, 429]) {
+    respondWith(status)
+    await assert.rejects(fetchDevices(account({ name: 'home' })), (error) => {
+      assert.ok(error instanceof RateLimitError)
+      assert.equal(
+        error.message,
+        `SwitchBot API returned HTTP ${status} (account: home)`
+      )
+      return true
+    })
+  }
+})
+
+test('other non-200 statuses raise a plain error naming the status and path', async () => {
+  respondWith(500)
+  await assert.rejects(fetchDevices(account({ name: 'home' })), (error) => {
+    assert.ok(error instanceof Error)
+    assert.ok(!(error instanceof RateLimitError))
+    assert.equal(
+      error.message,
+      'SwitchBot API returned HTTP 500 for /devices (account: home)'
+    )
+    return true
+  })
 })

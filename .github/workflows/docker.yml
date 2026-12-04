@@ -1,5 +1,6 @@
 # 任意のレジストリに Docker image を公開orビルドする。
-# プルリクの作成・更新時に動作する。
+# Runs when a pull request is opened or updated (build only), and on every push to main or master (build, push and release).
+# A commit message containing [skip ci] does not start the push run, e.g. for bot commits pushed with a PAT or an App token.
 
 name: Docker
 
@@ -21,14 +22,22 @@ on:
       - opened
       - synchronize
       - reopened
-      - closed
+  push:
+    branches:
+      - main
+      - master
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.merged == true && 'master' || github.event.pull_request.head.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   docker-ci:
     name: Docker CI
+    permissions:
+      contents: write
+      packages: write
+      deployments: write
+      actions: read
     uses: book000/templates/.github/workflows/reusable-docker.yml@master
     with:
       targets: >-
@@ -36,6 +45,8 @@ jobs:
           { imageName: "tomacheese/switchbot-logger-logger", context: "logger", file: "logger/Dockerfile", packageName: "switchbot-logger-logger" },
           { imageName: "tomacheese/switchbot-logger-viewer", context: "viewer", file: "viewer/Dockerfile", packageName: "switchbot-logger-viewer" }
         ]
+      # Build, push and release only on push; pull request runs only build
+      is-merged: ${{ github.event_name == 'push' }}
       allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository }}
     secrets:
       DOCKER_USERNAME: ${{ github.actor }}

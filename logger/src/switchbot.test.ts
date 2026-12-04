@@ -179,3 +179,65 @@ test('other non-200 statuses raise a plain error naming the status and path', as
     return true
   })
 })
+
+function timeoutError() {
+  return new DOMException(
+    'The operation was aborted due to timeout',
+    'TimeoutError'
+  )
+}
+
+test('every request carries an abort signal', async () => {
+  const devicesMock = respondWith(200, { body: { deviceList: [] } })
+  await fetchDevices(account())
+  const statusMock = respondWith(200, { body: {} })
+  await fetchStatus(account(), 'M1')
+
+  for (const fetchMock of [devicesMock, statusMock]) {
+    const [, init] = fetchMock.mock.calls[0].arguments as unknown as [
+      string,
+      { signal: AbortSignal },
+    ]
+    assert.ok(init.signal instanceof AbortSignal)
+  }
+})
+
+test('a timeout while waiting for the response raises a plain error naming the path', async () => {
+  globalThis.fetch = (() =>
+    Promise.reject(timeoutError())) as unknown as typeof fetch
+  await assert.rejects(
+    fetchStatus(account({ name: 'home' }), 'dev1'),
+    (error) => {
+      assert.ok(error instanceof Error)
+      assert.ok(!(error instanceof RateLimitError))
+      assert.equal(
+        error.message,
+        'SwitchBot API request timed out after 15000ms for /devices/dev1/status (account: home)'
+      )
+      return true
+    }
+  )
+})
+
+test('a timeout while reading the response body raises the same plain error', async () => {
+  globalThis.fetch = (() =>
+    Promise.resolve({
+      status: 200,
+      json: () => Promise.reject(timeoutError()),
+    })) as unknown as typeof fetch
+  await assert.rejects(fetchDevices(account({ name: 'home' })), (error) => {
+    assert.ok(error instanceof Error)
+    assert.ok(!(error instanceof RateLimitError))
+    assert.equal(
+      error.message,
+      'SwitchBot API request timed out after 15000ms for /devices (account: home)'
+    )
+    return true
+  })
+})
+
+test('non-timeout failures propagate unchanged', async () => {
+  const failure = new TypeError('fetch failed')
+  globalThis.fetch = (() => Promise.reject(failure)) as unknown as typeof fetch
+  await assert.rejects(fetchDevices(account()), (error) => error === failure)
+})

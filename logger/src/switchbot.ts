@@ -5,6 +5,8 @@ import { DeviceStatus, GetDevicesStatusResult } from './model/device-status'
 
 const BASE_URL = 'https://api.switch-bot.com'
 
+const REQUEST_TIMEOUT_MS = 15_000
+
 const DAILY_CALL_BUDGET = 9000
 const DEVICE_LIST_CALLS_PER_DAY = 24
 
@@ -107,21 +109,35 @@ export function effectiveInterval(
   return Math.max(configured, minimum)
 }
 
+/**
+ * Calls the SwitchBot API; the timeout covers both the response and its body.
+ * @throws A plain `Error` on timeout, so the caller keeps polling other devices
+ */
 async function get<T>(account: AccountConfig, path: string): Promise<T> {
-  const response = await fetch(BASE_URL + apiPrefix(account) + path, {
-    headers: buildHeaders(account),
-  })
-  if (response.status === 429 || response.status === 401) {
-    throw new RateLimitError(
-      `SwitchBot API returned HTTP ${response.status} (account: ${account.name})`
-    )
+  try {
+    const response = await fetch(BASE_URL + apiPrefix(account) + path, {
+      headers: buildHeaders(account),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    if (response.status === 429 || response.status === 401) {
+      throw new RateLimitError(
+        `SwitchBot API returned HTTP ${response.status} (account: ${account.name})`
+      )
+    }
+    if (response.status !== 200) {
+      throw new Error(
+        `SwitchBot API returned HTTP ${response.status} for ${path} (account: ${account.name})`
+      )
+    }
+    return (await response.json()) as T
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new Error(
+        `SwitchBot API request timed out after ${REQUEST_TIMEOUT_MS}ms for ${path} (account: ${account.name})`
+      )
+    }
+    throw error
   }
-  if (response.status !== 200) {
-    throw new Error(
-      `SwitchBot API returned HTTP ${response.status} for ${path} (account: ${account.name})`
-    )
-  }
-  return (await response.json()) as T
 }
 
 export async function fetchDevices(

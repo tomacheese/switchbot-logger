@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, mock, test } from 'node:test'
-import { sendErrorNotification } from './notify'
+import { sendErrorNotification, sendWarningNotification } from './notify'
 
 const webhook = { webhookUrl: 'https://discord.example/api/webhooks/1/SECRET' }
 const bot = { token: 'SECRET_BOT_TOKEN', channelId: '4242' }
@@ -106,6 +106,51 @@ test('a hung request times out after 15 seconds and does not throw', async () =>
   useFetch(() => new Promise(() => {}))
 
   const sending = sendErrorNotification(webhook, 'home', 'boom')
+  mock.timers.tick(15_000)
+  await sending
+
+  assert.deepEqual(errors, [
+    '[home] failed to send Discord notification: timed out after 15s',
+  ])
+})
+
+test('warning notifications post an orange embed titled Warning via webhook and bot', async () => {
+  await sendWarningNotification(webhook, 'home', 'stale')
+  await sendWarningNotification(bot, 'home', 'stale')
+
+  assert.equal(fetchMock.mock.callCount(), 2)
+  const expected = {
+    title: 'Warning (home)',
+    description: 'stale',
+    color: 0xff_a5_00,
+  }
+  assert.deepEqual(sentEmbed(0), expected)
+  assert.deepEqual(sentEmbed(1), expected)
+})
+
+test('a warning without a discord configuration is skipped with a warning log', async () => {
+  await sendWarningNotification(undefined, 'home', 'stale')
+
+  assert.equal(fetchMock.mock.callCount(), 0)
+  assert.deepEqual(warnings, [
+    '[home] Discord is not configured; skipping warning notification',
+  ])
+})
+
+test('a rejected warning delivery is logged and does not throw', async () => {
+  useFetch(() => Promise.reject(new Error('network down')))
+  await sendWarningNotification(webhook, 'home', 'stale')
+
+  assert.deepEqual(errors, [
+    '[home] failed to send Discord notification: network down',
+  ])
+})
+
+test('a hung warning request times out after 15 seconds and does not throw', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  useFetch(() => new Promise(() => {}))
+
+  const sending = sendWarningNotification(webhook, 'home', 'stale')
   mock.timers.tick(15_000)
   await sending
 

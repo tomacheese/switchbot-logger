@@ -10,13 +10,14 @@ import { DBHumidity } from './entities/humidity.entity'
 import { DBTemperature } from './entities/temperature.entity'
 import { SwitchBotDevice } from './model/devices'
 import { AppDataSource } from './mysql'
-import { sendErrorNotification } from './notify'
+import { sendErrorNotification, sendWarningNotification } from './notify'
 import {
   AccountState,
   dueAccounts,
   loadValidConfig,
   pruneState,
 } from './scheduler'
+import { observeReading, StaleState } from './stale'
 import {
   effectiveInterval,
   extractReading,
@@ -24,6 +25,7 @@ import {
   fetchStatus,
   RateLimitError,
   selectDevices,
+  TargetDevice,
 } from './switchbot'
 
 const TICK_MS = 10_000
@@ -39,9 +41,24 @@ interface DeviceListCache {
 const states = new Map<string, AccountState>()
 const deviceLists = new Map<string, DeviceListCache>()
 const summaries = new Map<string, string>()
+const staleStates = new Map<string, Map<string, StaleState>>()
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function formatDuration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000)
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+}
+
+function staleDescription(
+  device: TargetDevice,
+  reading: { temperature: number; humidity: number },
+  durationMs: number
+): string {
+  const name = device.deviceName ?? device.deviceId
+  return `${name} (${device.deviceId}) has reported the same values for ${formatDuration(durationMs)}: temperature ${reading.temperature} C, humidity ${reading.humidity} %. The SwitchBot cloud may be serving cached values (check the hub connection).`
 }
 
 async function notifyError(
@@ -114,6 +131,12 @@ async function pollAccount(
   states.set(account.name, { lastRunAt: now, deviceCount: devices.length })
   logSummary(account, devices.length)
 
+  let accountStale = staleStates.get(account.name)
+  if (accountStale === undefined) {
+    accountStale = new Map()
+    staleStates.set(account.name, accountStale)
+  }
+  const staleDescriptions: string[] = []
   const errors: unknown[] = []
   for (const device of devices) {
     try {
@@ -132,6 +155,16 @@ async function pollAccount(
         reading.temperature,
         reading.humidity
       )
+      const event = observeReading(accountStale, device.deviceId, reading, now)
+      if (event?.type === 'stale') {
+        staleDescriptions.push(
+          staleDescription(device, reading, event.durationMs)
+        )
+      } else if (event?.type === 'recovered') {
+        console.log(
+          `[${account.name}] ${device.deviceId} resumed changing values after ${formatDuration(event.durationMs)} of identical readings`
+        )
+      }
     } catch (error) {
       console.error(
         `[${account.name}] ${device.deviceId} failed: ${messageOf(error)}`
@@ -147,6 +180,10 @@ async function pollAccount(
       `${errors.length} device(s) failed. first: ${messageOf(errors[0])}`
     )
   }
+  for (const description of staleDescriptions) {
+    console.warn(`[${account.name}] ${description}`)
+    await sendWarningNotification(discord, account.name, description)
+  }
 }
 
 async function tick(current: NormalizedConfig): Promise<NormalizedConfig> {
@@ -160,6 +197,7 @@ async function tick(current: NormalizedConfig): Promise<NormalizedConfig> {
   pruneState(states, config.accounts)
   pruneState(deviceLists, config.accounts)
   pruneState(summaries, config.accounts)
+  pruneState(staleStates, config.accounts)
 
   const now = Date.now()
   for (const account of dueAccounts(config.accounts, states, now)) {

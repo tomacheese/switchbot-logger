@@ -184,10 +184,23 @@ settings:
 importers:
 
   .:
-    devDependencies:
+    dependencies:
       '@book000/node-utils':
         specifier: 1.26.59
         version: 1.26.59
+      mysql2:
+        specifier: 3.24.6
+        version: 3.24.6(@types/node@26.6.11)
+      typeorm:
+        specifier: 0.3.31
+        version: 0.3.31(mysql2@3.24.6(@types/node@26.6.11))(supports-color@7.2.0)
+      typeorm-naming-strategies:
+        specifier: 4.1.0
+        version: 4.1.0(typeorm@0.3.31(mysql2@3.24.6(@types/node@26.6.11))(supports-color@7.2.0))
+      yargs:
+        specifier: 17.7.2
+        version: 17.7.2
+    devDependencies:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -221,9 +234,6 @@ importers:
       eslint-plugin-unicorn:
         specifier: 52.0.0
         version: 52.0.0(eslint@8.57.0(supports-color@7.2.0))(supports-color@7.2.0)
-      mysql2:
-        specifier: 3.24.6
-        version: 3.24.6(@types/node@26.6.11)
       npm-run-all2:
         specifier: 9.1.0
         version: 9.1.0
@@ -233,18 +243,9 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
-      typeorm:
-        specifier: 0.3.31
-        version: 0.3.31(mysql2@3.24.6(@types/node@26.6.11))(supports-color@7.2.0)
-      typeorm-naming-strategies:
-        specifier: 4.1.0
-        version: 4.1.0(typeorm@0.3.31(mysql2@3.24.6(@types/node@26.6.11))(supports-color@7.2.0))
       typescript:
         specifier: 5.9.3
         version: 5.9.3
-      yargs:
-        specifier: 17.7.2
-        version: 17.7.2
 
 packages:
 

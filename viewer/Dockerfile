@@ -1,12 +1,33 @@
 FROM ghcr.io/pnpm/pnpm:12.24.0-alpine AS pnpm
 
-FROM node:26-alpine AS runner
+FROM node:26-alpine AS base
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME/bin:$PATH"
 
 COPY --from=pnpm /opt/pnpm /opt/pnpm
 RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+FROM base AS prod-deps
+
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm fetch --prod && \
+  pnpm install --prod --frozen-lockfile --offline
+
+FROM base AS builder
+
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm fetch
+
+COPY tsconfig.json ./
+COPY src src
+
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --offline && \
+  pnpm run build
+
+FROM node:26-alpine AS runner
 
 # hadolint ignore=DL3018
 RUN apk update && \
@@ -18,18 +39,11 @@ RUN apk update && \
 
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm fetch
-
-COPY package.json tsconfig.json ./
-COPY src src
+COPY package.json ./
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
 COPY view view
-
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --offline
-
-COPY entrypoint.sh ./
-RUN chmod +x entrypoint.sh
+COPY --chmod=755 entrypoint.sh ./
 
 ENV NODE_ENV=production
 

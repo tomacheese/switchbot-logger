@@ -68,7 +68,7 @@ phpMyAdmin は提供していません。データベースの管理には `dock
 | `db` | はい | DB の接続設定 |
 | `discord` | いいえ | エラー通知と値の固着の警告の送信先。指定方法は「エラー通知 (Discord)」を参照 |
 
-`devices` を指定しない場合は、アカウントのデバイス一覧 (`GET /devices`) から、温湿度を持つタイプ (Meter、Meter Plus、Meter Pro、防水温湿度計、Hub 2 など) を自動で取得対象にします。deviceId は `docker compose exec logger pnpm start --get-devices` (`logger` の起動中に実行する) で確認できます。
+`devices` を指定しない場合は、アカウントのデバイス一覧 (`GET /devices`) から、温湿度を持つタイプ (Meter、Meter Plus、Meter Pro、防水温湿度計、Hub 2 など) を自動で取得対象にします。deviceId は `docker compose exec logger node dist/main.js --get-devices` (`logger` の起動中に実行する) で確認できます。
 
 ### エラー通知 (Discord)
 

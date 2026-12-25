@@ -180,4 +180,4 @@ pnpm test      # 単体テスト
 pnpm lint      # prettier / eslint / tsc
 ```
 
-`viewer` は `pnpm lint` のみです。
+`viewer` でも同じく `pnpm test` と `pnpm lint` を実行できます。

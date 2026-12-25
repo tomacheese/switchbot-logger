@@ -24,7 +24,7 @@ function composeConfig(rootPassword: string, userPassword: string) {
 
 test(
   'Compose はパスワードを必須とし phpMyAdmin を公開しない',
-  { skip: !composeAvailable },
+  { skip: !composeAvailable && !process.env.CI },
   () => {
     assert.notEqual(composeConfig('', 'test-user').status, 0)
     assert.notEqual(composeConfig('test-root', '').status, 0)

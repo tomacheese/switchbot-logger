@@ -52,33 +52,56 @@ test('accounts wins over legacy token with a warning', () => {
   assert.equal(c.warnings.length, 1)
 })
 
-test('validation errors never contain the token value', () => {
-  const cases: unknown[] = [
-    { accounts: [], db: database },
-    {
-      accounts: [
-        { name: 'a', token: 'SECRET_TOKEN_VALUE' },
-        { name: 'a', token: 'SECRET_TOKEN_VALUE' },
-      ],
-      db: database,
-    },
-    { accounts: [{ name: 'a' }], db: database },
-    {
-      accounts: [
-        { name: 'a', token: 'SECRET_TOKEN_VALUE', intervalSeconds: 0 },
-      ],
-      db: database,
-    },
-    {
-      accounts: [{ name: 'a', token: 'SECRET_TOKEN_VALUE', devices: [1] }],
-      db: database,
-    },
+test('invalid configs are rejected with a specific message and no token', () => {
+  const token = 'SECRET_TOKEN_VALUE'
+  const valid = { name: 'a', token }
+  const withAccount = (extra: object) => ({
+    accounts: [{ ...valid, ...extra }],
+    db: database,
+  })
+  const cases: [unknown, string][] = [
+    [null, 'config must be an object'],
+    [{ accounts: [valid] }, 'config.db is required'],
+    [{ db: database }, 'config.accounts or config.token is required'],
+    [
+      { token, db: database },
+      'config.deviceId is required in the legacy format',
+    ],
+    [
+      { accounts: [], db: database },
+      'config.accounts must be a non-empty array',
+    ],
+    [{ accounts: [token], db: database }, 'accounts[0] must be an object'],
+    [withAccount({ name: '' }), 'accounts[0].name is required'],
+    [
+      withAccount({ token: undefined }),
+      'accounts[0].token is required (account: a)',
+    ],
+    [
+      withAccount({ secret: '' }),
+      'accounts[0].secret must be a non-empty string if specified',
+    ],
+    [
+      withAccount({ intervalSeconds: 0 }),
+      'accounts[0].intervalSeconds must be a positive number',
+    ],
+    [
+      withAccount({ devices: [1] }),
+      'accounts[0].devices must be an array of non-empty strings',
+    ],
+    [
+      withAccount({ excludeDevices: 'x' }),
+      'accounts[0].excludeDevices must be an array of non-empty strings',
+    ],
+    [
+      { accounts: [valid], legacyDeviceId: '', db: database },
+      'config.legacyDeviceId must be a non-empty string',
+    ],
+    [{ accounts: [valid, valid], db: database }, 'duplicate account name: a'],
   ]
-  for (const raw of cases) {
-    assert.throws(
-      () => normalizeConfig(raw),
-      (error: Error) => !error.message.includes('SECRET_TOKEN_VALUE')
-    )
+  for (const [raw, message] of cases) {
+    assert.ok(!message.includes(token))
+    assert.throws(() => normalizeConfig(raw), { message })
   }
 })
 

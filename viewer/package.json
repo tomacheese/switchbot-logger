@@ -18,9 +18,10 @@
     "type": "git"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "dev": "tsx watch ./src/main.ts",
+    "test": "node --import tsx --test src/*.test.ts",
     "lint": "run-p lint:prettier lint:eslint lint:tsc",
     "fix": "run-s fix:prettier fix:eslint",
     "lint:prettier": "prettier --check src",

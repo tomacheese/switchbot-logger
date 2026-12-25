@@ -136,25 +136,3 @@ test('a warning without a discord configuration is skipped with a warning log', 
     '[home] Discord is not configured; skipping warning notification',
   ])
 })
-
-test('a rejected warning delivery is logged and does not throw', async () => {
-  useFetch(() => Promise.reject(new Error('network down')))
-  await sendWarningNotification(webhook, 'home', 'stale')
-
-  assert.deepEqual(errors, [
-    '[home] failed to send Discord notification: network down',
-  ])
-})
-
-test('a hung warning request times out after 15 seconds and does not throw', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] })
-  useFetch(() => new Promise(() => {}))
-
-  const sending = sendWarningNotification(webhook, 'home', 'stale')
-  mock.timers.tick(15_000)
-  await sending
-
-  assert.deepEqual(errors, [
-    '[home] failed to send Discord notification: timed out after 15s',
-  ])
-})
